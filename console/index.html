@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rate Limit Retry Console</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f5f7fa; color: #333; padding: 24px; }
+  h1 { font-size: 20px; margin-bottom: 16px; display: flex; align-items: center; gap: 12px; }
+  h1 span { font-size: 12px; color: #999; font-weight: normal; }
+  .refresh-bar { height: 2px; background: #1677ff; transition: width linear; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+  th { background: #fafafa; text-align: left; padding: 10px 14px; font-size: 13px; color: #666; font-weight: 600; border-bottom: 1px solid #eee; }
+  td { padding: 10px 14px; font-size: 13px; border-bottom: 1px solid #f0f0f0; }
+  tr:last-child td { border-bottom: none; }
+  .status-success { color: #52c41a; }
+  .status-fail { color: #ff4d4f; }
+  .empty { text-align: center; padding: 48px; color: #999; }
+  .session-filter { margin-bottom: 12px; }
+  .session-filter select { padding: 6px 12px; border: 1px solid #d9d9d9; border-radius: 4px; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>Rate Limit Retry Console <span id="count"></span></h1>
+<div class="session-filter">
+  <label>Session: <select id="sessionFilter"><option value="all">All</option></select></label>
+</div>
+<table>
+  <thead>
+    <tr>
+      <th>Time</th>
+      <th>Session</th>
+      <th>Path</th>
+      <th>Model</th>
+      <th>Strategy</th>
+      <th>Retries</th>
+      <th>Wait (ms)</th>
+      <th>Outcome</th>
+    </tr>
+  </thead>
+  <tbody id="tbody">
+    <tr><td class="empty" colspan="8">Loading...</td></tr>
+  </tbody>
+</table>
+<script>
+  let allData = [];
+  const AUTO_REFRESH_MS = 30000;
+
+  async function load() {
+    try {
+      const r = await fetch('/api/history');
+      allData = await r.json();
+      populateSessions();
+      render();
+    } catch (e) {
+      document.getElementById('tbody').innerHTML = '<tr><td class="empty" colspan="8">Failed to load data</td></tr>';
+    }
+  }
+
+  function populateSessions() {
+    const sessions = [...new Set(allData.map(e => e.session_id || 'unknown'))];
+    const sel = document.getElementById('sessionFilter');
+    const current = sel.value;
+    sel.innerHTML = '<option value="all">All</option>';
+    sessions.forEach(s => {
+      const opt = document.createElement('option');
+      opt.value = s;
+      opt.textContent = s.slice(0, 20) + '...';
+      sel.appendChild(opt);
+    });
+    sel.value = sessions.includes(current) ? current : 'all';
+  }
+
+  function render() {
+    const filter = document.getElementById('sessionFilter').value;
+    const data = filter === 'all' ? allData : allData.filter(e => (e.session_id || 'unknown') === filter);
+    const tbody = document.getElementById('tbody');
+    document.getElementById('count').textContent = `(${data.length} events)`;
+
+    if (data.length === 0) {
+      tbody.innerHTML = '<tr><td class="empty" colspan="8">No rate limit events recorded</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = data.map(e => {
+      const time = e.timestamp ? new Date(e.timestamp).toLocaleString() : '-';
+      const outcomeClass = e.final_outcome === 'success' ? 'status-success' : 'status-fail';
+      const waitTimes = Array.isArray(e.wait_times_ms) ? e.wait_times_ms.join(', ') : '-';
+      return `<tr>
+        <td>${time}</td>
+        <td>${(e.session_id || '-').slice(0, 20)}</td>
+        <td>${e.request_path || '-'}</td>
+        <td>${e.request_model || '-'}</td>
+        <td>${e.retry_strategy || '-'}</td>
+        <td>${e.retry_attempts ?? '-'}</td>
+        <td>${waitTimes}</td>
+        <td class="${outcomeClass}">${e.final_outcome || '-'}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  document.getElementById('sessionFilter').addEventListener('change', render);
+
+  load();
+  setInterval(load, AUTO_REFRESH_MS);
+</script>
+</body>
+</html>

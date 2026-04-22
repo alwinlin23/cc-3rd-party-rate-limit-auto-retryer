@@ -1,0 +1,28 @@
+#!/bin/bash
+# Start the rate-limit-auto-retryer proxy
+
+set -e
+
+PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(dirname "$(dirname "$0")")}"
+PID_FILE="${CLAUDE_PLUGIN_DATA:-$HOME/.claude/cc-rate-limit-retry}/proxy.pid"
+
+mkdir -p "$(dirname "$PID_FILE")"
+
+# 检查代理是否已经在运行
+if [ -f "$PID_FILE" ]; then
+  PID=$(cat "$PID_FILE")
+  if kill -0 "$PID" 2>/dev/null; then
+    echo "[rate-limit-retry] Proxy already running (PID: $PID)"
+    exit 0
+  else
+    echo "[rate-limit-retry] Stale PID file found, cleaning up"
+    rm -f "$PID_FILE"
+  fi
+fi
+
+echo "[rate-limit-retry] Starting proxy..."
+node "$PLUGIN_ROOT/proxy/index.js" &
+PROXY_PID=$!
+
+echo "$PROXY_PID" > "$PID_FILE"
+echo "[rate-limit-retry] Proxy started (PID: $PROXY_PID)"

@@ -1,0 +1,15 @@
+{
+  "proxy_port": 37890,
+  "target_url": "",
+  "retry_strategy": "exponential",
+  "max_retries": 5,
+  "base_delay_ms": 2000,
+  "max_delay_ms": 30000,
+  "jitter": true,
+  "patterns": ["限流", "rate limit", "rate_limited", "throttl", "quota"],
+  "match_mode": "substring",
+  "console_port": 37891,
+  "console_enabled": true,
+  "max_history_entries": 100,
+  "history_file": ""
+}

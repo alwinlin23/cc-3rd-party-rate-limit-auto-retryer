@@ -1,0 +1,37 @@
+#!/bin/bash
+# Stop the rate-limit-auto-retryer proxy
+
+set -e
+
+PID_FILE="${CLAUDE_PLUGIN_DATA:-$HOME/.claude/cc-rate-limit-retry}/proxy.pid"
+
+# Check if PID file exists
+if [ ! -f "$PID_FILE" ]; then
+  echo "[rate-limit-retry] No proxy running (no PID file found)"
+  exit 0
+fi
+
+PID=$(cat "$PID_FILE")
+
+# Check if process is still running
+if kill -0 "$PID" 2>/dev/null; then
+  echo "[rate-limit-retry] Stopping proxy (PID: $PID)..."
+  kill "$PID" 2>/dev/null || true
+  # Wait for process to stop
+  for i in $(seq 1 10); do
+    if ! kill -0 "$PID" 2>/dev/null; then
+      break
+    fi
+    sleep 0.5
+  done
+  # Force kill if still running
+  if kill -0 "$PID" 2>/dev/null; then
+    kill -9 "$PID" 2>/dev/null || true
+  fi
+  echo "[rate-limit-retry] Proxy stopped"
+else
+  echo "[rate-limit-retry] Proxy already stopped (PID: $PID not running)"
+fi
+
+rm -f "$PID_FILE"
+echo "[rate-limit-retry] PID file cleaned"
